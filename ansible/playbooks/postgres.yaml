@@ -1,0 +1,74 @@
+---
+- name: Развертывание и настройка базы данных PostgreSQL на node-01.kp.local
+  hosts: db_nodes
+  become: true
+
+  tasks:
+    - name: Установка пакетов сервера и клиента PostgreSQL
+      dnf:
+        name:
+          - postgresql-server
+          - postgresql
+        state: present
+
+    - name: Проверка наличия инициализированного каталога данных PostgreSQL
+      stat:
+        path: /var/lib/pgsql/data/PG_VERSION
+      register: pg_data_init
+
+    - name: Инициализация базы данных PostgreSQL
+      command: postgresql-setup --initdb
+      when: not pg_data_init.stat.exists
+
+    - name: Настройка прослушивания всех интерфейсов в postgresql.conf
+      lineinfile:
+        path: /var/lib/pgsql/data/postgresql.conf
+        regexp: '^#?listen_addresses\s*='
+        line: "listen_addresses = '*'"
+      notify: Перезапуск postgresql
+
+    - name: Разрешение подключений из локальной сети 192.168.10.0/24 в pg_hba.conf
+      lineinfile:
+        path: /var/lib/pgsql/data/pg_hba.conf
+        line: "host    all             all             192.168.10.0/24         scram-sha-256"
+        state: present
+      notify: Перезапуск postgresql
+
+    - name: Создание каталога для резервных дампов базы данных
+      file:
+        path: "{{ backup_dir }}"
+        state: directory
+        owner: postgres
+        group: postgres
+        mode: "0750"
+
+    - name: Запуск и добавление в автозагрузку службы postgresql
+      systemd:
+        name: postgresql
+        state: started
+        enabled: true
+
+    - name: Создание пользователя базы данных приложения
+      become_user: postgres
+      command: >
+        psql -c "DO \$\$ BEGIN
+        IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = '{{ db_user }}') THEN
+          CREATE ROLE {{ db_user }} WITH LOGIN PASSWORD '{{ db_password }}';
+        END IF;
+        END \$\$;"
+      register: role_res
+      changed_when: "'CREATE ROLE' in role_res.stdout"
+
+    - name: Создание базы данных приложения
+      become_user: postgres
+      command: >
+        psql -tc "SELECT 1 FROM pg_database WHERE datname = '{{ db_name }}'" | grep -q 1 ||
+        psql -c "CREATE DATABASE {{ db_name }} OWNER {{ db_user }};"
+      register: db_res
+      changed_when: "'CREATE DATABASE' in db_res.stdout"
+
+  handlers:
+    - name: Перезапуск postgresql
+      systemd:
+        name: postgresql
+        state: restarted
