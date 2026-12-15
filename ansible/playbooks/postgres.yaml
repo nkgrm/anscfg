@@ -52,13 +52,13 @@
       become_user: postgres
       shell: |
         psql -v ON_ERROR_STOP=1 <<'EOF'
-        DO $$
+        DO $role$
         BEGIN
           IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = '{{ db_user }}') THEN
             CREATE ROLE {{ db_user }} WITH LOGIN PASSWORD '{{ db_password }}';
           END IF;
         END
-        $$;
+        $role$;
         EOF
       register: role_res
       changed_when: "'CREATE ROLE' in role_res.stdout"
