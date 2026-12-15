@@ -1,0 +1,50 @@
+---
+- name: Развертывание веб-приложения на узлах core-srv.kp.local и app-srv.kp.local
+  hosts: app_nodes
+  become: true
+
+  tasks:
+    - name: Установка Python 3 и клиента PostgreSQL
+      dnf:
+        name:
+          - python3
+          - postgresql
+        state: present
+
+    - name: Создание каталога приложения
+      file:
+        path: "{{ app_dir }}"
+        state: directory
+        mode: "0755"
+
+    - name: Копирование файла веб-приложения
+      copy:
+        src: files/app.py
+        dest: "{{ app_dir }}/app.py"
+        mode: "0644"
+      notify: Перезапуск приложения
+
+    - name: Создание юнита systemd для службы приложения
+      template:
+        src: templates/notes-app.service.j2
+        dest: "/etc/systemd/system/{{ app_service_name }}.service"
+        mode: "0644"
+      notify:
+        - Перезагрузка конфигурации systemd
+        - Перезапуск приложения
+
+    - name: Запуск и включение автозагрузки службы приложения
+      systemd:
+        name: "{{ app_service_name }}"
+        state: started
+        enabled: true
+
+  handlers:
+    - name: Перезагрузка конфигурации systemd
+      systemd:
+        daemon_reload: true
+
+    - name: Перезапуск приложения
+      systemd:
+        name: "{{ app_service_name }}"
+        state: restarted
