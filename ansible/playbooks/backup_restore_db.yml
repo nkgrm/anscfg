@@ -4,6 +4,7 @@
   become: true
   vars:
     mode: backup
+    db_connect_host: "127.0.0.1"
 
   tasks:
     - name: Проверка корректности значения параметра mode
@@ -25,7 +26,7 @@
       environment:
         PGPASSWORD: "{{ db_password }}"
       command: >
-        pg_dump -h {{ db_host }} -p {{ db_port }} -U {{ db_user }} -d {{ db_name }}
+        pg_dump -h {{ db_connect_host }} -p {{ db_port }} -U {{ db_user }} -d {{ db_name }}
         --clean --if-exists -f {{ dump_file }}
       when: mode == 'backup'
 
@@ -50,7 +51,7 @@
       environment:
         PGPASSWORD: "{{ db_password }}"
       command: >
-        psql -h {{ db_host }} -p {{ db_port }} -U {{ db_user }} -d {{ db_name }}
+        psql -h {{ db_connect_host }} -p {{ db_port }} -U {{ db_user }} -d {{ db_name }}
         -f {{ dump_file }}
       when:
         - mode == 'restore'
