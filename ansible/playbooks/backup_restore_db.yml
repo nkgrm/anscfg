@@ -1,0 +1,67 @@
+---
+- name: Создание дампа и восстановление базы данных PostgreSQL на node-01.kp.local
+  hosts: db_nodes
+  become: true
+  vars:
+    mode: backup
+
+  tasks:
+    - name: Проверка корректности значения параметра mode
+      assert:
+        that:
+          - mode in ['backup', 'restore']
+        fail_msg: "Параметр mode должен иметь значение 'backup' или 'restore'"
+
+    - name: Создание каталога для резервных дампов
+      file:
+        path: "{{ backup_dir }}"
+        state: directory
+        owner: postgres
+        group: postgres
+        mode: "0750"
+
+    - name: Создание логического дампа базы данных
+      become_user: postgres
+      environment:
+        PGPASSWORD: "{{ db_password }}"
+      command: >
+        pg_dump -h {{ db_host }} -p {{ db_port }} -U {{ db_user }} -d {{ db_name }}
+        --clean --if-exists -f {{ dump_file }}
+      when: mode == 'backup'
+
+    - name: Проверка наличия файла дампа перед восстановлением
+      stat:
+        path: "{{ dump_file }}"
+      register: dump_stat
+      when: mode == 'restore'
+
+    - name: Остановка службы приложения на узлах приложений перед восстановлением
+      systemd:
+        name: "{{ app_service_name }}"
+        state: stopped
+      delegate_to: "{{ item }}"
+      loop: "{{ groups['app_nodes'] }}"
+      when:
+        - mode == 'restore'
+        - dump_stat.stat.exists
+
+    - name: Восстановление базы данных из дампа
+      become_user: postgres
+      environment:
+        PGPASSWORD: "{{ db_password }}"
+      command: >
+        psql -h {{ db_host }} -p {{ db_port }} -U {{ db_user }} -d {{ db_name }}
+        -f {{ dump_file }}
+      when:
+        - mode == 'restore'
+        - dump_stat.stat.exists
+
+    - name: Запуск службы приложения на узлах приложений после восстановления
+      systemd:
+        name: "{{ app_service_name }}"
+        state: started
+      delegate_to: "{{ item }}"
+      loop: "{{ groups['app_nodes'] }}"
+      when:
+        - mode == 'restore'
+        - dump_stat.stat.exists
