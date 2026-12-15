@@ -50,20 +50,20 @@
 
     - name: Создание пользователя базы данных приложения
       become_user: postgres
-      command: >
-        psql -c "DO \$\$ BEGIN
-        IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = '{{ db_user }}') THEN
-          CREATE ROLE {{ db_user }} WITH LOGIN PASSWORD '{{ db_password }}';
-        END IF;
-        END \$\$;"
+      shell: |
+        psql -v ON_ERROR_STOP=1 -c "DO $$ BEGIN
+          IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = '{{ db_user }}') THEN
+            CREATE ROLE {{ db_user }} WITH LOGIN PASSWORD '{{ db_password }}';
+          END IF;
+        END $$;"
       register: role_res
       changed_when: "'CREATE ROLE' in role_res.stdout"
 
     - name: Создание базы данных приложения
       become_user: postgres
-      command: >
-        psql -tc "SELECT 1 FROM pg_database WHERE datname = '{{ db_name }}'" | grep -q 1 ||
-        psql -c "CREATE DATABASE {{ db_name }} OWNER {{ db_user }};"
+      shell: |
+        psql -v ON_ERROR_STOP=1 -tc "SELECT 1 FROM pg_database WHERE datname = '{{ db_name }}'" | grep -q 1 || \
+        psql -v ON_ERROR_STOP=1 -c "CREATE DATABASE {{ db_name }} OWNER {{ db_user }};"
       register: db_res
       changed_when: "'CREATE DATABASE' in db_res.stdout"
 
