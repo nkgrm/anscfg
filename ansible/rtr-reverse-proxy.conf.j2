@@ -1,0 +1,18 @@
+upstream notes_backend {
+    server core-srv.kp.local:{{ app_port }} max_fails=2 fail_timeout=5s;
+    server app-srv.kp.local:{{ app_port }} max_fails=2 fail_timeout=5s;
+}
+
+server {
+    listen {{ proxy_port }};
+    server_name rtr.kp.local;
+
+    location / {
+        proxy_pass http://notes_backend;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_connect_timeout 2s;
+        proxy_next_upstream error timeout http_502 http_503 http_504;
+    }
+}
