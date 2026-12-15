@@ -1,0 +1,29 @@
+---
+- name: Развертывание обратного прокси Nginx на rtr.kp.local
+  hosts: proxy_nodes
+  become: true
+
+  tasks:
+    - name: Установка веб-сервера Nginx
+      dnf:
+        name: nginx
+        state: present
+
+    - name: Создание конфигурации обратного прокси
+      template:
+        src: templates/rtr-reverse-proxy.conf.j2
+        dest: /etc/nginx/conf.d/notes-reverse-proxy.conf
+        mode: "0644"
+      notify: Перезапуск nginx
+
+    - name: Запуск и добавление в автозагрузку службы nginx
+      systemd:
+        name: nginx
+        state: started
+        enabled: true
+
+  handlers:
+    - name: Перезапуск nginx
+      systemd:
+        name: nginx
+        state: restarted
