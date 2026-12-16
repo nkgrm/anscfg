@@ -44,24 +44,31 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(encoded)
 
-    def do_GET(self):
+    def _render_page(self, message: str = "") -> str:
         notes = fetch_notes()
         items_html = "".join(f"<li>{item}</li>" for item in notes) or "<li>Записей пока нет</li>"
-        html = f"""<!doctype html>
+        status_block = f"<p><strong>Статус:</strong> {message}</p>" if message else ""
+        return f"""<!doctype html>
 <html lang="ru">
 <head><meta charset="utf-8"><title>Сервис заметок</title></head>
 <body>
   <h2>Узел приложения: {HOST_NAME}</h2>
   <p>База данных: {DB_USER}@{DB_HOST}:{DB_PORT}/{DB_NAME}</p>
-  <form method="post" action="/add">
+  {status_block}
+  <form method="post" action="/add" style="display:inline-block; margin-right: 10px;">
     <input type="text" name="content" placeholder="Текст записи" required />
     <button type="submit">Отправить в БД</button>
+  </form>
+  <form method="post" action="/clear" style="display:inline-block;">
+    <button type="submit">Удалить все записи из БД</button>
   </form>
   <h3>Записи в базе данных</h3>
   <ul>{items_html}</ul>
 </body>
 </html>"""
-        self._send_html(html)
+
+    def do_GET(self):
+        self._send_html(self._render_page())
 
     def do_POST(self):
         length = int(self.headers.get("Content-Length", "0"))
@@ -75,21 +82,11 @@ class Handler(BaseHTTPRequestHandler):
                 safe_content = content.replace("'", "''")
                 code, err = run_psql(f"INSERT INTO notes (content) VALUES ('{safe_content}');")
                 message = "Запись добавлена в БД" if code == 0 else f"Ошибка вставки: {err}"
+        elif self.path == "/clear":
+            code, err = run_psql("TRUNCATE TABLE notes RESTART IDENTITY;")
+            message = "Все записи удалены из БД" if code == 0 else f"Ошибка очистки: {err}"
 
-        notes = fetch_notes()
-        items_html = "".join(f"<li>{item}</li>" for item in notes) or "<li>Записей пока нет</li>"
-        html = f"""<!doctype html>
-<html lang="ru">
-<head><meta charset="utf-8"><title>Результат</title></head>
-<body>
-  <h2>Узел приложения: {HOST_NAME}</h2>
-  <p><strong>Статус:</strong> {message}</p>
-  <p><a href="/">Вернуться к списку</a></p>
-  <h3>Записи в базе данных</h3>
-  <ul>{items_html}</ul>
-</body>
-</html>"""
-        self._send_html(html)
+        self._send_html(self._render_page(message))
 
 
 if __name__ == "__main__":
