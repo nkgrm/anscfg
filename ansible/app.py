@@ -1,7 +1,7 @@
 import os
 import subprocess
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, quote, unquote, urlparse
 
 DB_HOST = os.environ.get("DB_HOST", "node-01.kp.local")
 DB_PORT = os.environ.get("DB_PORT", "5432")
@@ -44,6 +44,11 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(encoded)
 
+    def _redirect(self, location: str):
+        self.send_response(303)
+        self.send_header("Location", location)
+        self.end_headers()
+
     def _render_page(self, message: str = "") -> str:
         notes = fetch_notes()
         items_html = "".join(f"<li>{item}</li>" for item in notes) or "<li>Записей пока нет</li>"
@@ -68,7 +73,10 @@ class Handler(BaseHTTPRequestHandler):
 </html>"""
 
     def do_GET(self):
-        self._send_html(self._render_page())
+        parsed = urlparse(self.path)
+        query = parse_qs(parsed.query)
+        message = unquote(query.get("msg", [""])[0])
+        self._send_html(self._render_page(message))
 
     def do_POST(self):
         length = int(self.headers.get("Content-Length", "0"))
@@ -86,7 +94,8 @@ class Handler(BaseHTTPRequestHandler):
             code, err = run_psql("TRUNCATE TABLE notes RESTART IDENTITY;")
             message = "Все записи удалены из БД" if code == 0 else f"Ошибка очистки: {err}"
 
-        self._send_html(self._render_page(message))
+        target = f"/?msg={quote(message)}" if message else "/"
+        self._redirect(target)
 
 
 if __name__ == "__main__":
