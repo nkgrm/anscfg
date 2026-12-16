@@ -27,9 +27,17 @@
         line: "listen_addresses = '*'"
       notify: Перезапуск postgresql
 
+    - name: Настройка scram-sha-256 для локальных IPv4-подключений в pg_hba.conf
+      lineinfile:
+        path: /var/lib/pgsql/data/pg_hba.conf
+        regexp: '^host\s+all\s+all\s+127\.0\.0\.1/32\s+'
+        line: "host    all             all             127.0.0.1/32            scram-sha-256"
+      notify: Перезапуск postgresql
+
     - name: Разрешение подключений из локальной сети 192.168.10.0/24 в pg_hba.conf
       lineinfile:
         path: /var/lib/pgsql/data/pg_hba.conf
+        regexp: '^host\s+all\s+all\s+192\.168\.10\.0/24\s+'
         line: "host    all             all             192.168.10.0/24         scram-sha-256"
         state: present
       notify: Перезапуск postgresql
